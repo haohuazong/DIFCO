@@ -1,6 +1,6 @@
 # DIFCO 1.00
 
-DIFCO computes wind-farm power, turbine-only collection cable length, blade-root fatigue loads, and screening-level cost of energy. Its differentiable PyTorch models support optimization of turbine coordinates and state-dependent yaw. A separate calibration example fits empirical wake coefficients to Horns Rev LES observations.
+**Differentiable Integrated Farm Co-design (DIFCO)** is a fully differentiable framework for jointly optimizing wind farm layout and active yaw control. It couples a wake-based power model with a graph neural network that estimates collection cable length and a neural load model that approximates blade-root fatigue loads obtained by rainflow counting. Automatic differentiation through all three models gives the optimizer gradients for the entire layout and yaw schedule in each wind climate. In the 80-turbine Horns Rev case, DIFCO uses these gradients to optimize 72,160 design variables, either maximizing annual energy production under cable-length and load limits or minimizing a screening estimate of the levelized cost of energy.
 
 ## Install
 
