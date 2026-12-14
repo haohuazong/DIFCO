@@ -4,11 +4,11 @@
 
 ## Install
 
-From the repository root, run `python -m pip install .` with Python 3.10 or later. Use `python -m pip install -e ".[test]"` to edit the source and example configurations and run the acceptance checks. The same commands are available through `difco` and `python -m difco`.
+From the repository root, run `python -m pip install .` with Python 3.10 or later. Use `python -m pip install -e ".[test]"` to edit the source and example configurations and run the acceptance checks. The same commands are available through `difco` and `python -m difco`. DIFCO uses the GPU by default and automatically falls back to the CPU if PyTorch cannot access a CUDA-capable GPU.
 
 ### Compute device
 
-**DIFCO uses the GPU by default when CUDA is available.** For large co-design runs such as Horns Rev, use a CUDA-enabled PyTorch installation to compute wake interactions and their gradients on the GPU. All examples use double precision. The default setting, `device: auto`, selects CUDA when PyTorch detects a compatible GPU and falls back to CPU otherwise.
+The default YAML setting is `device: auto`. For large co-design runs such as Horns Rev, use a CUDA-enabled PyTorch installation to compute wake interactions and their gradients on the GPU. All examples use double precision.
 
 Run `difco run horns-rev --show-config` to see the selected device before starting. Use `--device cuda` to require a GPU, `--device cuda:1` to select the second GPU, or `--device cpu` to use the CPU. The same values work in the YAML `device` field and the Python API, for example `run("toy-aep", device="cuda")`. Each run records its device in `settings.json`.
 
