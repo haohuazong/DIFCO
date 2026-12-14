@@ -12,6 +12,8 @@ def main() -> None:
     cmd.add_argument("--config")
     cmd.add_argument("--quick", action="store_true", help="Use 36 realistic directions and two updates for horns-rev")
     cmd.add_argument("--show-config", action="store_true")
+    cmd.add_argument("--audit", action=argparse.BooleanOptionalAction, default=None,
+                     help="Audit the final farm layout and yaw with exact MST and rainflow (off by default).")
     cmd.add_argument("--device", help="auto (default) selects CUDA when available and CPU otherwise. Override with cuda, cuda:1, or cpu.")
     for key in (
         "case",

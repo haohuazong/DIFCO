@@ -12,7 +12,7 @@ from typing import Literal
 
 import numpy as np
 
-from .types import FatigueResult
+from .types import FatigueResult, LoadStateHistories
 
 
 @dataclass(frozen=True)
@@ -308,6 +308,26 @@ def damage_equivalent_load(
     return float(np.sum(counts * ranges**sn_slope) / reference_cycles) ** (
         1.0 / sn_slope
     )
+
+
+def state_rainflow_dels_pa(
+    histories: LoadStateHistories, *, sn_slope: float, reference_frequency_hz: float
+) -> np.ndarray:
+    """Continuous-record DELs [turbine, combined/flapwise/edgewise] in Pa."""
+    durations = histories.duration_s.detach().cpu().numpy()
+    channels = (histories.combined_periodic_pa, histories.flapwise_periodic_pa,
+                histories.edgewise_periodic_pa)
+    dels = np.empty((len(durations), len(channels)), dtype=np.float64)
+    for channel_index, channel in enumerate(channels):
+        # Preserve the chronological sequence across revolution boundaries.
+        traces = channel.detach().flatten(-2).cpu().numpy()
+        for turbine, (locations, duration) in enumerate(zip(traces, durations)):
+            dels[turbine, channel_index] = max(
+                damage_equivalent_load(trace, duration, sn_slope=sn_slope,
+                                       reference_frequency_hz=reference_frequency_hz)
+                for trace in locations
+            )
+    return dels
 
 
 def fatigue_root_moment_del_nm(

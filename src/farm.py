@@ -4,6 +4,7 @@ from dataclasses import replace
 import math
 from pathlib import Path
 
+import numpy as np
 import torch
 from .cable.config import CableConstraintParameters
 from .cable.objective import build_cable_objective
@@ -16,6 +17,7 @@ from .core.wind_climate import (
 )
 from .economics import EconomicParameters, harrison_lcoe
 from .economics.combined_del import combined_del_screening_lcoe
+from .loads.audit import state_rainflow_dels_pa
 from .loads.config import LoadConstraintParameters
 from .loads.model import FatigueLoadModel
 from .postpro.io import (
@@ -25,7 +27,7 @@ from .postpro.io import (
     write_layout_csv,
     write_yaw_csv,
 )
-from .shared import asset, coefficients, save_rows
+from .shared import asset, coefficients, save_json, save_rows
 from .surrogate import FrozenDelNetwork
 from .wake import DifferentiableFarmModel
 
@@ -123,14 +125,38 @@ class Farm:
                     )
                 self.load = FrozenDelNetwork(self.wake, c["device"])
             elif self.load_model == "analytical":
-                settings = LoadConstraintParameters(
-                    enabled=True,
-                    reference_turbine_path=turbine,
-                    turbulence_seed=c["seed"],
-                )
-                self.load = FatigueLoadModel.from_config(self.wake, settings)
+                self.load = self.analytical_load(c)
             else:
                 raise ValueError("load_model must be auto, analytical or neural")
+
+    def analytical_load(self, c: dict) -> FatigueLoadModel:
+        settings = LoadConstraintParameters(
+            enabled=True, reference_turbine_path=asset(c["turbine"]), turbulence_seed=c["seed"]
+        )
+        return FatigueLoadModel.from_config(self.wake, settings)
+
+    @torch.no_grad()
+    def audit(self, c: dict, xy: torch.Tensor, yaw: torch.Tensor) -> dict:
+        """Audit the final coordinates and state-specific yaw at absolute climate weights."""
+        length_m = compute_mst(xy.detach().cpu().numpy()).length_m
+        model = self.load if self.load_model == "analytical" else self.analytical_load(c)
+        slope = model.parameters.sn_slope
+        moments = np.zeros((len(self.ids), 3), dtype=np.float64)
+        for angles, state in zip(yaw, self.states):
+            if state.probability > 0:
+                dels_pa = state_rainflow_dels_pa(
+                    model.state_histories(xy, angles, state), sn_slope=slope,
+                    reference_frequency_hz=model.parameters.del_reference_frequency_hz,
+                )
+                moments += state.probability * (dels_pa / 1e6) ** slope
+        annual_mpa = moments ** (1 / slope)
+        return {
+            "exact_mst_m": length_m,
+            "annual_rainflow_del_mpa": [
+                dict(turbine_id=turbine, combined=combined, flapwise=flap, edgewise=edge)
+                for turbine, (combined, flap, edge) in zip(self.ids, annual_mpa)
+            ],
+        }
 
     def statistics(
         self, xy: torch.Tensor, angles: torch.Tensor, start: int
@@ -287,7 +313,8 @@ def execute(c: dict, folder: Path) -> dict:
             penalty *= c["penalty_multiplier"]
 
     write_layout_csv(folder / "layout.csv", farm.ids, xy)
-    write_yaw_csv(folder / "yaw.csv", farm.state_ids, farm.ids, bound * raw.tanh())
+    final_yaw = bound * raw.detach().tanh()
+    write_yaw_csv(folder / "yaw.csv", farm.state_ids, farm.ids, final_yaw)
     save_rows(folder / "history.csv", history)
     per_turbine = [
         {
@@ -298,7 +325,7 @@ def execute(c: dict, folder: Path) -> dict:
         for turbine, energy, load in zip(farm.ids, stats[0].detach(), del_pa.detach())
     ]
     save_rows(folder / "turbines.csv", per_turbine)
-    return {
+    summary = {
         **history[-1],
         "objective_type": c["objective"],
         "states": len(raw),
@@ -312,9 +339,16 @@ def execute(c: dict, folder: Path) -> dict:
         "cable_cap_m": cable_limit,
         "load_cap_pa": load_limit,
         "estimated_cable_m": float(cable.detach()) if farm.use_cable else None,
-        "exact_mst_m": compute_mst(xy.detach().cpu().numpy()).length_m if farm.use_cable else None,
+        "exact_mst_m": None,
         "spacing_shortfall_m": float((c["spacing_d"] * farm.wake.physical.rotor_diameter_m - torch.pdist(xy.detach()).min()).relu()),
         "site_excursion_m": float((-farm.site.signed_margin_m(xy.detach()).min()).relu()),
         "cable_excess_m": max(0., float(cable.detach()) - cable_limit) if cable_limit is not None else None,
         "load_excess_mpa": max(0., float(del_pa.detach().max()) - load_limit)/1e6 if load_limit is not None else None,
     }
+    if c["audit"]:
+        # Preserve the completed solver outputs even if the optional audit fails.
+        save_json(folder / "summary.json", summary)
+        audit = farm.audit(c, xy.detach(), final_yaw)
+        save_json(folder / "audit.json", audit)
+        summary["exact_mst_m"] = audit["exact_mst_m"]
+    return summary

@@ -9,6 +9,7 @@ inflow: power-law
 shear: 0.14
 cable_model: gnn
 load_model: auto
+audit: false  # After the run, optionally evaluate exact MST length and rainflow DELs.
 spacing_d: 3.0
 yaw_bound_deg: 30.0
 coefficients: null

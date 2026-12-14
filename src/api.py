@@ -111,6 +111,8 @@ def resolve(
             mapping = {**mapping, "economics": {**settings["economics"], **mapping["economics"]}}
         settings.update({k: str(v) if isinstance(v, Path) else v for k, v in mapping.items()})
     if is_farm:
+        if not isinstance(settings["audit"], bool):
+            raise ValueError("audit must be true or false")
         choices = {
             "task": ("layout-only", "yaw-only", "co-design"),
             "objective": ("aep", "fixed-life-lcoe", "screening-lcoe"),
