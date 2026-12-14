@@ -4,13 +4,118 @@
 
 ## Install
 
-From the repository root, run `python -m pip install .` with Python 3.10 or later. Use `python -m pip install -e ".[test]"` to edit the source and example configurations and run the acceptance checks. The same commands are available through `difco` and `python -m difco`. DIFCO uses the GPU by default and automatically falls back to the CPU if PyTorch cannot access a CUDA-capable GPU.
+Install DIFCO with Python 3.10 or later by running `python -m pip install .` from the repository root. The examples below use the `difco` command. You can also invoke it as `python -m difco` with the same arguments. DIFCO uses the GPU by default and automatically falls back to the CPU if PyTorch cannot access a CUDA-capable GPU.
+
+## Run the examples
+
+Start by predicting how much energy the 4 × 5 farm produces at its initial layout and zero yaw.
+
+```sh
+difco run single-prediction
+```
+
+The prediction averages over 36 equally likely wind directions. The command prints the path to `results/01_single_prediction/`. Open `summary.json` and read `aep_mwh` for the farm’s annual energy production (AEP) in MWh. Open `turbines.csv` to see how much each turbine contributes.
+
+Once you have a baseline prediction, Example 2 shows how to tune the wake model against observations. Calibration is optional. Example 3 uses the original coefficients to optimize layout and yaw on the same 4 × 5 farm. Examples 4 and 5 take co-design to Horns Rev, first treating cable length and blade loads as limits, then accounting for their cost.
+
+| Example | Command | What it computes |
+|---|---|---|
+| 1. [Single prediction](examples/01_single_prediction.py) · [config](configs/single-prediction.yaml) | `difco run single-prediction` | Baseline AEP for the farm and for each turbine at the supplied coordinates and zero yaw. |
+| 2. [Parameter tuning](examples/02_wake_parameter_tuning.py) · [config](configs/calibration.yaml) | `difco run calibration --updates 1` | Ranks 16 wake coefficients by their influence on the error against 67 Horns Rev large-eddy simulation (LES) observations. Fits the five most sensitive coefficients with bounded Adam. |
+| 3. [Toy co-design](examples/03_toy_aep_co_design.py) · [config](configs/toy-aep.yaml) | `difco run toy-aep --updates 2` | Maximizes AEP subject to the site boundary, minimum turbine spacing and yaw bounds. Cable and load calculations are disabled. |
+| 4. [Horns-Rev AEP capped](examples/04_horns_rev_aep_capped.py) · [config](configs/horns-rev-capped.yaml) | `difco run horns-rev-capped --updates 2` | Maximizes AEP for 80 turbines and 36 realistic wind directions. Cable length is capped at its initial value. Each turbine’s annual combined damage-equivalent load (DEL) is capped at the highest turbine DEL in the initial farm. |
+| 5. [Horns-Rev LCOE variable](examples/05_horns_rev_lcoe_variable.py) · [config](configs/horns-rev-lcoe.yaml) | `difco run horns-rev-lcoe --updates 2` | Minimizes a screening estimate of the levelized cost of energy (LCOE). Cable length affects capital cost, and blade fatigue affects the period over which that cost is recovered. Both explicit caps are off. |
+
+**Calibration and optimization default to 400 updates.** The table uses one or two updates so you can try the workflow. Remove `--updates` for the configured budget, or run the linked Python script directly, for example `python examples/03_toy_aep_co_design.py`.
+
+## Results
+
+The CLI prints the run directory and the Python API returns its path. In a checkout, each run goes under `results/` in the project root. Outside a checkout, it goes under `results/` in the current working directory. Repeating a case creates a sibling such as `03_toy_aep_co_design-2/`. Use `--output PATH` to choose a different parent directory.
+
+Every run includes three files. `settings.json` records the resolved inputs and options, including the compute device. `history.csv` starts with the baseline at update 0 and records each subsequent update. `summary.json` gives the final metrics. For an AEP objective, `aep_mwh` is the positive energy yield and `objective` is its negative because the solver minimizes. For either LCOE objective, `objective` is the cost in USD/MWh.
+
+| Example | First run folder | Where to look |
+|---|---|---|
+| 1. Single prediction | `results/01_single_prediction/` | Compare farm AEP in `summary.json` with individual turbine yields in `turbines.csv`. The history contains only the baseline. |
+| 2. Parameter tuning | `results/02_wake_parameter_tuning/` | Read `sensitivities.json` for all 16 sensitivities, `summary.json` for the five selected coefficients, and `history.csv` for the change in fit error. Reuse the fitted values from `coefficients.json`. |
+| 3. Toy co-design | `results/03_toy_aep_co_design/` | Inspect final coordinates in `layout.csv` and yaw by turbine and wind state in `yaw.csv`. Check AEP, spacing shortfall and site-boundary excursion in `summary.json`. |
+| 4. Horns-Rev AEP capped | `results/04_horns_rev_aep_capped/` | Read `summary.json` for AEP, estimated and exact minimum spanning tree (MST) cable lengths, and cap exceedances. Read `turbines.csv` for each turbine’s annual combined DEL in MPa. |
+| 5. Horns-Rev LCOE variable | `results/05_horns_rev_lcoe_variable/` | Compare the baseline and final LCOE in `history.csv`, then inspect AEP, cable length and turbine loads to interpret the change. |
+
+All four farm cases save turbine coordinates in metres and yaw angles in degrees and radians. For an optimized design, check the final constraint residuals in `summary.json` before interpreting an objective improvement from a short run.
+
+## Change the design problem
+
+Start from the example closest to your question. The farm examples share one solver, so you can change the design variables, objective or constraints without editing a runner. For example, to keep Example 4’s load limit while allowing any cable length, use the following command.
+
+```sh
+difco run horns-rev-capped --task co-design --objective aep --load-cap 100% --cable-cap off --updates 2
+```
+
+### Choose what to optimize
+
+Use `--task layout-only` to move turbines with yaw fixed at zero, `--task yaw-only` to adjust yaw at fixed coordinates, or `--task co-design` to adjust both. Choose `--objective aep` to maximize annual energy. To minimize energy cost, use `fixed-life-lcoe` for a fixed project life or `screening-lcoe` for a load-dependent recovery horizon.
+
+Set `--cable-cap` and `--load-cap` independently. Each accepts `off`, a percentage of the zero-yaw baseline, or an absolute limit in metres for cable and MPa for annual combined DEL. DIFCO evaluates the baseline with your selected layout, climate and models. A 100% cable cap uses the initial farm cable length. A 100% load cap applies the highest initial turbine DEL as an upper bound on **each** turbine. Cable still contributes to an LCOE objective when its explicit cap is off.
+
+The paper’s `--case` presets provide starting points. S0 evaluates the supplied layout at zero yaw. S1 maximizes AEP, S2 adds a cable cap, and S3 adds both cable and load caps. S4 minimizes fixed-life LCOE and S5 minimizes variable-horizon screening LCOE. Explicit objective and cap options override the preset.
+
+### Choose the site, climate and models
+
+Select a layout with `--farm` and a directional climate with `--wind-rose`. Either bundled layout works with any of the four roses. The vertical profile is a separate choice. `--inflow uniform` gives uniform inflow with height, while `--inflow power-law` applies shear. The farm examples default to a power-law exponent of 0.14. See [Input data](#input-data) for the available files and their formats.
+
+Farm runs use the original wake coefficients and the selected turbine’s operating schedule. To apply the coefficients fitted in Example 2, pass `--coefficients results/02_wake_parameter_tuning/coefficients.json`.
+
+When a case needs cable length, DIFCO uses the trained graph neural network by default. Select `--cable-model smooth-mst` to use the smooth MST estimator. With either estimator, DIFCO also computes the exact MST for the final layout.
+
+When a case needs blade loads, `--load-model auto` uses the DEL network with power-law shear of 0.14 and the original wake coefficients. The network was trained for the V80 using fitted wake coefficients and a fixed tip-speed ratio. Using it with the examples’ original coefficients and scheduled tip-speed ratio transfers the model to different operating assumptions. Uniform inflow, a different shear exponent, or a custom coefficient file selects the analytical load model automatically. You can also select it explicitly with `--load-model analytical`, for example to study the effect of changing blade-root structural properties.
+
+### Configure and run a case
+
+Use `--config FILE.yaml` to supply case settings and CLI options to override individual values. The [shared farm defaults](configs/farm_defaults.yaml) define the minimum spacing of three rotor diameters, the ±30° yaw bounds, learning rates, update budget, penalties, tolerances, batching, seed and thread count. You can change any YAML field with `--set KEY=VALUE`. For cost objectives, edit the `economics` mapping using the [economic parameter definitions](src/economics/config.py).
+
+The general `difco run horns-rev` command uses 360 realistic directions. Add `--quick` for 36 directions and two updates. Section 6.3 of the paper used 360 realistic directions, smooth MST and 600 updates. To inspect that configuration for variable-horizon LCOE before computing, add `--show-config`.
+
+```sh
+difco run horns-rev-lcoe --wind-rose realistic_360 --cable-model smooth-mst --updates 600 --show-config
+```
+
+The CLI and numbered example scripts call the same Python API. In your own script, pass options to `run` using underscores in their names. For example, change the toy co-design to yaw-only to keep the layout fixed and evaluate what yaw control alone can achieve. Use `resolve` with the same arguments to inspect the configuration before a run.
+
+```python
+from difco import run
+
+folder = run("toy-aep", task="yaw-only", updates=2)
+```
 
 ### Compute device
 
-The default YAML setting is `device: auto`. For large co-design runs such as Horns Rev, use a CUDA-enabled PyTorch installation to compute wake interactions and their gradients on the GPU. All examples use double precision.
+DIFCO uses double precision. For GPU runs, use a CUDA-enabled PyTorch installation and leave `device: auto` in the YAML. To see which device DIFCO selected, run `difco run single-prediction --show-config`. To choose explicitly, pass `--device cuda` for the default GPU, `--device cuda:1` for the second GPU, or `--device cpu` for the CPU. The same values work in YAML and in Python, for example `run("toy-aep", device="cuda")`.
 
-Run `difco run horns-rev --show-config` to see the selected device before starting. Use `--device cuda` to require a GPU, `--device cuda:1` to select the second GPU, or `--device cpu` to use the CPU. The same values work in the YAML `device` field and the Python API, for example `run("toy-aep", device="cuda")`. Each run records its device in `settings.json`.
+## Input data
+
+### Farm layout and boundary
+
+Each farm in `data/farm_layout/` has a `layout.csv` with columns `turbine_id,x_m,y_m` and a `site.csv` with columns `vertex_id,x_m,y_m`. Coordinates are in local east–north metres, and boundary vertices are listed counter-clockwise. To use your own farm, supply both `--layout` and `--site`.
+
+| Farm ID | Coordinates and boundary |
+|---|---|
+| `toy_4x5` | Four rows of five V80 turbines. Adjacent columns are 560 m apart. Each row adds 68 m east and 556 m north. Its site is the convex hull of the initial outer turbines. |
+| `horns_rev` | 80 V80 turbines at Horns Rev 1. The site polygon follows the convex hull of the original centres in the local coordinate system. |
+
+### Wind rose
+
+Wind directions specify where the wind comes from, measured clockwise from north. The `uniform_36` and `uniform_360` roses use equally spaced directions starting at 0°. Each direction has one state at 8 m/s with turbulence intensity (TI) of 0.077. These are the `_one_speed.csv` files in `data/wind_rose/`.
+
+The `realistic_36` rose comes from 1999–2000 Horns Rev mast measurements extrapolated to 70 m. Interpolating the measured climate gives `realistic_360`. For each rose, the `_weibull_sectors.csv` file describes the speed distribution by direction. The `_three_speed.csv` file contains the operating states derived using three representative speeds per direction and the V80 power curve. Retaining power-producing states gives 89 states for 36 directions and 900 for 360 directions.
+
+To supply operating states directly, pass `--wind FILE.csv` with columns `state_id,direction_from_deg,speed_mps,probability,turbulence_intensity`. Enter TI as a fraction. The optional `reference_power_mw` column gives the isolated-turbine electrical reference. To generate operating states from sector statistics with your chosen turbine power curve, use `--wind @wind_rose/realistic_36_weibull_sectors.csv --set wind_format=weibull`. The `@` prefix refers to bundled data. Relative input paths in a custom YAML file are resolved beside that file.
+
+### Turbine data and calibration observations
+
+DIFCO accepts turbine data in its turbine YAML format. The [Vestas V80 example file](data/reference_turbines/vestas_v80.yaml) provides blade geometry, operating curves and structural inputs. To use another turbine, set `turbine: my_turbine.yaml` in your case configuration. The DEL network reads the selected operating schedule and takes its weights and scaling parameters from `models/del/model.pt`. The [V80 data sources](#data-sources-for-the-vestas-v80-example) document how the example was reconstructed.
+
+Wake calibration uses a separate observational input. The [LES dataset](data/calibration/les.csv) pairs each of the 67 observed wind directions with its Horns Rev farm efficiency.
 
 ## Repository guide
 
@@ -31,85 +136,11 @@ models/          Pretrained cable_length/ and del/ models
 examples/        Five short Python scripts and example acceptance tests
 ```
 
-## Input data
-
-Choose a farm and a wind rose independently. Coordinates are east–north in metres. Wind directions specify where the wind comes from, measured clockwise from north. Turbulence intensity (TI) is a fraction.
-
-| Farm ID | Coordinates and boundary |
-|---|---|
-| `toy_4x5` | Four rows of five V80 turbines. Adjacent columns are 560 m apart. Each row adds 68 m east and 556 m north. Its site is the convex hull of the initial outer turbines. |
-| `horns_rev` | 80 V80 turbines at Horns Rev 1. The site polygon follows the convex hull of the original centres in the local coordinate system. |
-
-Each directory in `data/farm_layout/` contains `layout.csv` (`turbine_id,x_m,y_m`) and `site.csv` (`vertex_id,x_m,y_m`, counter-clockwise). Custom layout and boundary paths can be supplied together through `--layout` and `--site`.
-
-Four wind roses are available in `data/wind_rose/`. The uniform roses, `uniform_36` and `uniform_360`, use 36 and 360 equally spaced directions starting at 0°, with one operating state per direction at 8 m/s and TI 0.077. The measured-climate roses, `realistic_36` and `realistic_360`, use 36 and 360 directions and contain 89 and 900 operating states, respectively.
-
-All six CSV files are in `data/wind_rose/`. The `_one_speed.csv` files contain the uniform operating states. The `_three_speed.csv` files contain the realistic operating states prepared using three representative speeds per direction and the V80 power curve. Only speeds that produce power are retained. The two `_weibull_sectors.csv` files give the underlying speed distribution for each direction. The 36-direction climate comes from 1999–2000 Horns Rev mast measurements extrapolated to 70 m. Interpolation gives the 360-direction climate used in Section 6.3.
-
-Custom state CSVs require `state_id,direction_from_deg,speed_mps,probability,turbulence_intensity`. An optional `reference_power_mw` gives the isolated-turbine electrical reference. Supply them with `--wind FILE.csv`. To generate states from sector statistics using the selected turbine power curve, use `--wind @wind_rose/realistic_36_weibull_sectors.csv --set wind_format=weibull`. Paths beginning with `@` address bundled data. Relative input paths in custom YAML files are resolved beside that file.
-
-`data/calibration/les.csv` contains only LES directional efficiencies and wind directions for the 67 calibration observations. The [V80 turbine file](data/reference_turbines/vestas_v80.yaml) contains the blade geometry, operating curves and structural inputs. Edit this file in an editable installation, or set `turbine: my_turbine.yaml` in a case configuration to use a copy. The DEL network reads the selected operating schedule and uses weights and scaling parameters from `models/del/model.pt`. To study how changes to blade-root structural properties affect fatigue, select `--load-model analytical`. See [Vestas V80 data provenance](#data-sources-for-the-vestas-v80-example) for the input sources.
-
-## Run the examples
-
-Each row links to a runnable Python script and its YAML settings. The CLI and scripts call the same public API. **Calibration and optimization default to 400 updates.** The walkthrough commands below use short runs. Remove `--updates` for the default budget. Section 6.3 of the paper used 600 updates, 360 realistic directions and smooth MST.
-
-| Example | Command | What it computes |
-|---|---|---|
-| 1. [Single prediction](examples/01_single_prediction.py) · [config](configs/single-prediction.yaml) | `difco run single-prediction` | AEP by turbine and for the farm at the initial 4 × 5 coordinates, zero yaw, and 36 equally likely wind directions. |
-| 2. [Parameter tuning](examples/02_wake_parameter_tuning.py) · [config](configs/calibration.yaml) | `difco run calibration --updates 1` | Rank 16 wake coefficients against 67 Horns Rev LES efficiencies. Fit the five most sensitive with bounded Adam. |
-| 3. [Toy co-design](examples/03_toy_aep_co_design.py) · [config](configs/toy-aep.yaml) | `difco run toy-aep --updates 2` | Maximize AEP on the same farm and wind rose as the single prediction example. The site, minimum spacing and yaw bounds apply. Cable and load calculations are disabled. |
-| 4. [Horns-Rev AEP capped](examples/04_horns_rev_aep_capped.py) · [config](configs/horns-rev-capped.yaml) | `difco run horns-rev-capped --updates 2` | Maximize AEP on 80 turbines with 36 realistic directions. Cap cable length at its initial value and each turbine’s annual combined DEL at the initial farm maximum. |
-| 5. [Horns-Rev LCOE variable](examples/05_horns_rev_lcoe_variable.py) · [config](configs/horns-rev-lcoe.yaml) | `difco run horns-rev-lcoe --updates 2` | Minimize screening LCOE on the same 80 turbines and wind climate. Cable length enters capital cost, and turbine DEL affects capital recovery. Both explicit caps are off. |
-
-After installation, `python examples/03_toy_aep_co_design.py` runs the full update budget in its YAML configuration. Use the CLI commands above for a short run. For the Python API:
-
-```python
-from difco import resolve, run
-
-settings = resolve("toy-aep", farm="toy_4x5", wind_rose="realistic_36",
-                   task="layout-only", load_cap="100%", cable_cap="off", updates=2)
-folder = run("toy-aep", **settings)
-```
-
-## Results
-
-Running an example creates `results/` in the DIFCO project root and saves all files for that run directly in a subfolder with the same name as its numbered Python script (without the `.py` extension). The CLI prints the full path, and the Python API returns it. If the folder already exists, a repeat run creates a numbered sibling such as `results/03_toy_aep_co_design-2/`. Use `--output PATH` to choose a different parent directory. With a standalone installation outside a DIFCO checkout, the default is `results/` in the current working directory.
-
-| Example | First run folder | What to look for |
-|---|---|---|
-| 1. Single prediction | `results/01_single_prediction/` | Farm and per-turbine AEP for the supplied layout at zero yaw. The history contains only the baseline (update 0). |
-| 2. Parameter tuning | `results/02_wake_parameter_tuning/` | Sensitivities of the 16 candidate coefficients, the five selected for tuning, fitted coefficient values, and the change in error against the LES observations. |
-| 3. Toy co-design | `results/03_toy_aep_co_design/` | Final turbine coordinates and state-dependent yaw, farm and turbine AEP, and the spacing and site-boundary residuals. |
-| 4. Horns-Rev AEP capped | `results/04_horns_rev_aep_capped/` | AEP, final layout and yaw, estimated and exact MST cable lengths, per-turbine combined DEL, and any cable or load cap exceedance. |
-| 5. Horns-Rev LCOE variable | `results/05_horns_rev_lcoe_variable/` | Variable-horizon LCOE in USD/MWh (`objective` in the summary), AEP, cable length and per-turbine combined DEL for the final design. |
-
-Every case writes `settings.json` (resolved inputs and options), `history.csv` (baseline and subsequent updates), and `summary.json` (final metrics). The four farm cases also write `layout.csv` (turbine ID and east–north coordinates in metres), `yaw.csv` (yaw in degrees and radians for each turbine and wind state), and `turbines.csv` (annual energy in MWh and, when loads are active, annual combined DEL in MPa). For AEP runs, read `aep_mwh` for positive farm energy. The optimizer records negative AEP as its minimization objective. For optimized layouts, check the constraint residuals in `summary.json` before interpreting a short run as a feasible design.
-
-Calibration writes two additional files. `sensitivities.json` gives the signed sensitivity of each candidate, and `coefficients.json` contains the full coefficient set for reuse with `--coefficients results/02_wake_parameter_tuning/coefficients.json`. The `selected` field in `summary.json` names the five tuned coefficients.
-
-## Change the design problem
-
-The general `difco run horns-rev` command uses the full 360-direction Horns Rev climate. Add `--quick` to use 36 directions and two updates.
-
-Select either `--farm toy_4x5` or `--farm horns_rev`, and independently select `--wind-rose uniform_36`, `uniform_360`, `realistic_36`, or `realistic_360`. Each farm loads its own convex boundary. All four roses work with either farm. Vertical inflow is independently selectable with `--inflow uniform` or `--inflow power-law`. See the [Input data](#input-data) for units, conventions and external CSV inputs.
-
-```sh
-difco run toy-aep --farm horns_rev --wind-rose uniform_36 --task yaw-only --updates 2
-difco run horns-rev-capped --objective aep --load-cap 100% --cable-cap off --show-config
-difco run horns-rev-lcoe --wind-rose realistic_360 --cable-model smooth-mst --updates 600 --show-config
-```
-
-- **Task and objective.** Choose `layout-only`, `yaw-only`, or `co-design`. Layout-only keeps yaw at zero. Yaw-only freezes the supplied coordinates. Objectives are `aep`, `fixed-life-lcoe`, and `screening-lcoe`. Presets S0–S5 select forward evaluation, AEP, cable-capped AEP, cable- and load-capped AEP, fixed-life LCOE, and variable-horizon LCOE, respectively.
-- **Independent caps.** Set either cap to `off`, a baseline percentage, or an absolute value (metres for cable and MPa for combined DEL). DIFCO computes references for the chosen layout, climate and physics at zero yaw. A cable cap is independent of the cable cost in an LCOE objective.
-- **Physics.** The farm examples use original wake coefficients, the V80 operating schedule, and power-law shear of 0.14. Use `--coefficients PATH` to apply the calibration runner’s coefficient file. The default cable estimator is the pretrained GNN. Exact MST is evaluated when cable is active. For active loads, `auto` uses the trained DEL network for the supported V80 setup and the analytical load model for uniform inflow, other shear, or custom coefficients. The DEL network was trained under fitted wake coefficients and fixed TSR. Its application to original coefficients and scheduled TSR is a model transfer.
-- **Settings.** Use `--config FILE.yaml` to override an example, `--show-config` to inspect the resolved settings, and `--set KEY=VALUE` for individual YAML fields. Shared [farm defaults](configs/farm_defaults.yaml) include the 3D spacing, ±30° yaw bound, learning rates, update budget, penalties, batching, device and thread count. Override cost inputs through the `economics` mapping using the [economic settings](src/economics/config.py).
-
-Run `python -m pytest examples` for the acceptance checks. Please cite DIFCO and the accompanying Applied Energy manuscript when using this software.
+To edit the source or bundled configurations, install with `python -m pip install -e ".[test]"` from the repository root. Run `python -m pytest examples` to check the installed package against the examples.
 
 ## Third-party data and attribution
 
-The [MIT licence](LICENSE) applies to original DIFCO software. Supplied scientific data retain their source terms.
+Please cite DIFCO and the accompanying *Applied Energy* manuscript when using this software. The [MIT licence](LICENSE) applies to original DIFCO software. The bundled datasets retain the terms of their respective sources, listed below.
 
 - **Horns Rev climate.** Hansen, Vasiljevic and Sørensen (2021), [Turbulence measurements from the Horns Rev mast](https://doi.org/10.11583/DTU.14381714). DIFCO includes derived 70 m directional sector statistics from 1999–2000 and their operating-state quadrature. The catalogue records [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original NetCDF global attribute records [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The project applies the non-commercial restriction to these derived climate inputs pending clarification from DTU.
 - **Horns Rev geometry.** Original array coordinates derive from the [DTU PyWake Horns Rev example](https://gitlab.windenergy.dtu.dk/TOPFARM/PyWake/-/blob/f1c125eaf8384b0fc9ffa7db1c3a0e0eee8f1e61/py_wake/examples/data/hornsrev1.py), translated into local east–north metres. The full-site polygon is the convex hull of the turbine centres. The 20-turbine toy lattice uses five columns and four sheared rows, bounded by their convex hull.
