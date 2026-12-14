@@ -24,6 +24,20 @@ def read_rows(path):
         return list(csv.DictReader(stream))
 
 
+@pytest.mark.parametrize("example", ["calibration", "toy-aep"])
+@pytest.mark.parametrize("available,expected", [(True, "cuda"), (False, "cpu")])
+def test_device_selection(example, available, expected, monkeypatch, tmp_path):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: available)
+    assert resolve(example)["device"] == expected
+    config = tmp_path / "device.yaml"
+    config.write_text("device: cpu\n")
+    assert resolve(example, config)["device"] == "cpu"
+    assert resolve(example, config, device="cuda:1")["device"] == "cuda:1"
+    if not available:
+        with pytest.raises(ValueError, match="CUDA is unavailable"):
+            run(example, device="cuda", output=tmp_path)
+
+
 @pytest.mark.parametrize("task", ["layout-only", "yaw-only", "co-design"])
 @pytest.mark.parametrize("objective", ["aep", "fixed-life-lcoe", "screening-lcoe"])
 @pytest.mark.parametrize(
@@ -206,14 +220,14 @@ def test_del_loads_edited_turbine_and_checkpoint(tmp_path, monkeypatch):
     assert farm.load_model == "neural"
     rpm, _ = farm.load.schedule.evaluate(torch.tensor(8.0, dtype=torch.float64))
     assert rpm.item() == pytest.approx(15.0)
-    torch.testing.assert_close(farm.load.network.state_dict()[key], state[key].double())
+    torch.testing.assert_close(farm.load.network.state_dict()[key].cpu(), state[key].double())
 
 
 @pytest.mark.parametrize("backend", ["gnn", "smooth-mst"])
 def test_cable_gradient(backend):
     f = Farm(resolve("toy-aep", case="S2", cable_model=backend))
     xy = f.xy.detach().requires_grad_()
-    vector = torch.linspace(-1.0, 1.0, xy.numel(), dtype=xy.dtype).reshape_as(xy)
+    vector = torch.linspace(-1.0, 1.0, xy.numel(), dtype=xy.dtype, device=xy.device).reshape_as(xy)
     directional = (torch.autograd.grad(f.cable_m(xy), xy)[0] * vector).sum()
     step = 0.001
     fd = (f.cable_m(xy + step * vector) - f.cable_m(xy - step * vector)) / (2 * step)
@@ -264,8 +278,8 @@ def test_load_and_power_directional_derivatives():
     farm = Farm(resolve("toy-aep", case="S3"))
     assert farm.load_model == "neural"
     xy = farm.xy.clone().requires_grad_()
-    yaw = torch.linspace(-0.1, 0.1, len(xy), dtype=xy.dtype).requires_grad_()
-    direction = torch.linspace(-1, 1, len(xy), dtype=xy.dtype)
+    yaw = torch.linspace(-0.1, 0.1, len(xy), dtype=xy.dtype, device=xy.device).requires_grad_()
+    direction = torch.linspace(-1, 1, len(xy), dtype=xy.dtype, device=xy.device)
     def metrics(angles):
         return farm.statistics(xy,angles[None],0).sum(dim=1)
     baseline = metrics(yaw)

@@ -5,6 +5,6 @@ turbine: "@reference_turbines/vestas_v80.yaml"
 updates: 400
 learning_rate: 0.05
 batch_size: 6
-device: cpu
+device: auto  # Prefer CUDA when available. Set cpu or cuda explicitly to override.
 output: null  # Defaults to results/ in the DIFCO project root.
 threads: 2

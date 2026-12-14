@@ -1,10 +1,16 @@
 # DIFCO 1.00
 
-**Differentiable Integrated Farm Co-design (DIFCO)** is a fully differentiable framework for jointly optimizing wind farm layout and active yaw control. It couples a wake-based power model with a graph neural network that estimates collection cable length and a neural load model that approximates blade-root fatigue loads obtained by rainflow counting. Automatic differentiation through all three models gives the optimizer gradients for the entire layout and yaw schedule in each wind climate. In the 80-turbine Horns Rev case, DIFCO uses these gradients to optimize 72,160 design variables, either maximizing annual energy production under cable-length and load limits or minimizing a screening estimate of the levelized cost of energy.
+**Differentiable Integrated Farm Co-design (DIFCO)** is a fully differentiable framework for jointly optimizing wind farm layout and active yaw control. It integrates three modules for power, cable length, and blade fatigue loads. The **power module** considers every pair of turbines and smoothly weights their wake interactions so that gradients propagate through the momentum-conserving calculation that combines overlapping wakes. The **cable-length module** uses a graph neural network to estimate the length of the minimum spanning tree connecting the turbines. The **blade-load module** uses a multilayer perceptron trained on rainflow-counted loads to predict blade-root damage-equivalent loads from local inflow and turbine operating conditions. Automatic differentiation through all three modules lets the optimizer adjust turbine positions and yaw settings together under cable and load constraints. In the manuscript benchmarks, optimizing more than 70,000 design variables took about 5 GPU hours with blade loads disabled and 36 GPU hours with them enabled.
 
 ## Install
 
-From the repository root, run `python -m pip install .` with Python 3.10 or later. Use `python -m pip install -e ".[test]"` to edit the source and example configurations and run the acceptance checks. The same commands are available through `difco` and `python -m difco`. Computations use double precision and default to CPU.
+From the repository root, run `python -m pip install .` with Python 3.10 or later. Use `python -m pip install -e ".[test]"` to edit the source and example configurations and run the acceptance checks. The same commands are available through `difco` and `python -m difco`.
+
+### Compute device
+
+**DIFCO uses the GPU by default when CUDA is available.** For large co-design runs such as Horns Rev, use a CUDA-enabled PyTorch installation to compute wake interactions and their gradients on the GPU. All examples use double precision. The default setting, `device: auto`, selects CUDA when PyTorch detects a compatible GPU and falls back to CPU otherwise.
+
+Run `difco run horns-rev --show-config` to see the selected device before starting. Use `--device cuda` to require a GPU, `--device cuda:1` to select the second GPU, or `--device cpu` to use the CPU. The same values work in the YAML `device` field and the Python API, for example `run("toy-aep", device="cuda")`. Each run records its device in `settings.json`.
 
 ## Repository guide
 

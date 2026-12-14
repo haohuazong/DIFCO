@@ -35,5 +35,5 @@ tolerance: 0.0
 batch_size: 1
 seed: 42
 threads: 2
-device: cpu
+device: auto  # Prefer CUDA when available. Set cpu or cuda explicitly to override.
 output: null  # Defaults to results/ in the DIFCO project root.

@@ -131,6 +131,8 @@ def resolve(
             raise ValueError(f"{name} must be a positive integer")
     if settings.get("updates", 0) < 0:
         raise ValueError("updates must be nonnegative")
+    if settings["device"] == "auto":
+        settings["device"] = "cuda" if torch.cuda.is_available() else "cpu"
     if settings["output"] is None:
         settings["output"] = str(_default_results_root())
     return settings
@@ -146,6 +148,8 @@ def run(
     if example == "forward":
         example = "single-prediction"
     settings = resolve(example, config, quick=quick, **overrides)
+    if torch.device(settings["device"]).type == "cuda" and not torch.cuda.is_available():
+        raise ValueError("CUDA is unavailable. Use a CUDA-enabled PyTorch installation and GPU, or select --device cpu.")
     module = import_module("." + MODULES[example], __package__)
     root = Path(settings["output"]).resolve()
     root.mkdir(parents=True, exist_ok=True)
