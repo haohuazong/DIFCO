@@ -1,0 +1,39 @@
+# Shared solver options for all farm examples.
+farm: toy_4x5
+wind_rose: uniform_36
+turbine: "@reference_turbines/vestas_v80.yaml"
+# case presets can be overridden field by field.
+case: S1
+task: co-design
+inflow: power-law
+shear: 0.14
+cable_model: gnn
+load_model: auto
+spacing_d: 3.0
+yaw_bound_deg: 30.0
+coefficients: null
+# Cost assumptions in source-reported USD. Set individual fields in a case YAML.
+economics:
+  non_wake_loss_fraction: 0.088
+  fixed_charge_rate_per_year: 0.063
+  design_life_years: 20.0
+  real_discount_rate: 0.05
+  operation_maintenance_usd_per_kw_year: 37.0
+  turbine_capex_usd_per_kw: 1229.11
+  non_collection_bos_usd_per_kw: 324.98
+  collection_cable_usd_per_m: 147.93
+  turbine_rated_power_kw: 2000.0
+  screening_smooth_max_beta: 20.0
+  screening_minimum_lifetime_years: 1.0
+updates: 400
+layout_lr_m: 1.0
+yaw_lr: 0.03
+penalty: 1.0
+penalty_interval: 100
+penalty_multiplier: 2.0
+tolerance: 0.0
+batch_size: 1
+seed: 42
+threads: 2
+device: cpu
+output: null  # Defaults to results/ in the DIFCO project root.

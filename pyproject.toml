@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "difco"
+version = "1.00"
+description = "Differentiable wind-farm layout and yaw co-design"
+requires-python = ">=3.10"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["numpy>=1.26", "scipy>=1.11", "torch>=2.2", "PyYAML>=6"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+difco = "difco.cli:main"
+
+[tool.setuptools]
+packages = ["difco", "difco.cable", "difco.cable.gnn", "difco.cable.smooth", "difco.core", "difco.economics", "difco.geometry", "difco.loads", "difco.postpro", "difco.wake", "difco.configs", "difco.data", "difco.models"]
+
+[tool.setuptools.package-dir]
+difco = "src"
+"difco.configs" = "configs"
+"difco.data" = "data"
+"difco.models" = "models"
+
+[tool.setuptools.package-data]
+"difco.configs" = ["*.yaml"]
+"difco.data" = ["wind_rose/*.csv", "farm_layout/*/*.csv", "calibration/*.csv", "reference_turbines/*.yaml", "reference_turbines/SANDIA_OSO_LICENSE.txt"]
+"difco.models" = ["*/*.pt"]

@@ -1,0 +1,10 @@
+# Fit the top five sensitivities using all observations on each update.
+layout: "@farm_layout/horns_rev/layout.csv"
+observations: "@calibration/les.csv"
+turbine: "@reference_turbines/vestas_v80.yaml"
+updates: 400
+learning_rate: 0.05
+batch_size: 6
+device: cpu
+output: null  # Defaults to results/ in the DIFCO project root.
+threads: 2
