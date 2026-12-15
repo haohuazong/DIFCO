@@ -15,8 +15,8 @@ def main() -> None:
     cmd.add_argument("--audit", action=argparse.BooleanOptionalAction, default=None,
                      help="Audit the final farm layout and yaw with exact MST and rainflow (off by default).")
     cmd.add_argument("--device", help="auto (default) selects CUDA when available and CPU otherwise. Override with cuda, cuda:1, or cpu.")
+    cmd.add_argument("--case", choices=("S0",), help="Evaluate the zero-yaw baseline.")
     for key in (
-        "case",
         "task",
         "objective",
         "farm",

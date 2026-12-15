@@ -9,7 +9,7 @@ from typing import Literal, TypeAlias
 EconomicObjective: TypeAlias = Literal[
     "aep",
     "harrison_lcoe",
-    "screening_lifetime_lcoe",
+    "variable_life_lcoe",
 ]
 
 

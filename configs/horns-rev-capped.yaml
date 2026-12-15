@@ -1,3 +1,5 @@
 farm: horns_rev
 wind_rose: realistic_36
-case: S3
+objective: aep
+cable_cap: "100%"
+load_cap: "100%"

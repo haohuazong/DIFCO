@@ -1,3 +1,3 @@
 farm: toy_4x5
 wind_rose: uniform_36
-case: S1
+objective: aep

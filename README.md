@@ -24,7 +24,7 @@ Once you have a baseline prediction, Example 2 shows how to tune the wake model 
 | 2. [Parameter tuning](examples/02_wake_parameter_tuning.py) · [config](configs/calibration.yaml) | `difco run calibration --updates 1` | Ranks 16 wake coefficients by their influence on the error against 67 Horns Rev large-eddy simulation (LES) observations. Fits the five most sensitive coefficients with bounded Adam. |
 | 3. [Toy co-design](examples/03_toy_aep_co_design.py) · [config](configs/toy-aep.yaml) | `difco run toy-aep --updates 2` | Maximizes AEP subject to the site boundary, minimum turbine spacing and yaw bounds. Cable and load calculations are disabled. |
 | 4. [Horns-Rev AEP capped](examples/04_horns_rev_aep_capped.py) · [config](configs/horns-rev-capped.yaml) | `difco run horns-rev-capped --updates 2` | Maximizes AEP for 80 turbines and 36 realistic wind directions. Cable length is capped at its initial value. Each turbine’s annual combined damage-equivalent load (DEL) is capped at the highest turbine DEL in the initial farm. |
-| 5. [Horns-Rev LCOE variable](examples/05_horns_rev_lcoe_variable.py) · [config](configs/horns-rev-lcoe.yaml) | `difco run horns-rev-lcoe --updates 2` | Minimizes a screening estimate of the levelized cost of energy (LCOE). Cable length affects capital cost, and blade fatigue affects the period over which that cost is recovered. Both explicit caps are off. |
+| 5. [Horns-Rev LCOE variable](examples/05_horns_rev_lcoe_variable.py) · [config](configs/horns-rev-lcoe.yaml) | `difco run horns-rev-lcoe --updates 2` | Minimizes variable-life levelized cost of energy (LCOE). Cable length affects capital cost, and blade fatigue affects the period over which that cost is recovered. Both explicit caps are off. |
 
 **Calibration and optimization default to 400 updates.** The table uses one or two updates so you can try the workflow. Remove `--updates` for the configured budget, or run the linked Python script directly, for example `python examples/03_toy_aep_co_design.py`.
 
@@ -44,7 +44,7 @@ difco run horns-rev-capped --task co-design --objective aep --load-cap 100% --ca
 
 ### Tasks, objectives and caps
 
-Choose the design variables with `--task` (`layout-only`, `yaw-only` or `co-design`) and the objective with `--objective` (`aep`, `fixed-life-lcoe` or `screening-lcoe`). You can also start from a paper preset (`--case S0` through `S5`) and override individual options.
+Choose the design variables with `--task` (`layout-only`, `yaw-only` or `co-design`). Use `--objective aep` to maximize annual energy, or minimize energy cost with `--objective fixed-life-lcoe` or `--objective variable-life-lcoe`. Fixed-life LCOE uses a common project life. Variable-life LCOE adjusts each turbine’s cost-recovery period according to its blade fatigue load.
 
 Set `--cable-cap` and `--load-cap` independently to `off`, a percentage of the initial zero-yaw baseline, or an absolute limit in metres or MPa, respectively. In the example above, `--load-cap 100%` limits each turbine’s annual combined DEL to the highest turbine DEL in the initial farm.
 
@@ -60,7 +60,7 @@ difco run single-prediction --coefficients results/02_wake_parameter_tuning/coef
 
 ### Configure and run a case
 
-Use `--config FILE.yaml` to load a configuration and `--set KEY=VALUE` to change one setting. The [farm configuration](configs/farm_defaults.yaml) lists the solver options and [economic parameters](src/economics/config.py). This command shows the 360-direction, smooth MST settings for variable-horizon LCOE in Section 6.3.
+Use `--config FILE.yaml` to load a configuration and `--set KEY=VALUE` to change one setting. The [farm configuration](configs/farm_defaults.yaml) lists the solver options and [economic parameters](src/economics/config.py). This command shows the settings for variable-life LCOE with 360 wind directions and the smooth MST cable model.
 
 ```sh
 difco run horns-rev-lcoe --wind-rose realistic_360 --cable-model smooth-mst --updates 600 --show-config
@@ -117,7 +117,7 @@ src/             Public Python API and command line; installed as difco
   wake/          Analytical wake and electrical power model
   cable/         Differentiable cable estimators and exact MST
   loads/         Aerodynamics and fatigue calculations
-  economics/     Fixed-life and variable-horizon LCOE
+  economics/     Fixed-life and variable-life LCOE
   core/          Physics settings, wind states, and quadrature
   geometry/      Wind coordinates, spacing, and site boundary
   postpro/       Numerical input and output
@@ -129,14 +129,18 @@ examples/        Five short Python scripts and example acceptance tests
 
 To edit the source or bundled configurations, install with `python -m pip install -e ".[test]"` from the repository root. Run `python -m pytest examples` to check the installed package against the examples.
 
+## Citation
+
+If you use DIFCO in your research, please cite the accompanying paper by Haohua Zong and Fernando Porté-Agel, “A fully differentiable wind farm co-design framework integrating power, cabling and blade loads,” *Applied Energy* (in review).
+
 ## Third-party data and attribution
 
-Please cite DIFCO and the accompanying *Applied Energy* manuscript when using this software. The [MIT licence](LICENSE) applies to original DIFCO software. The bundled datasets retain the terms of their respective sources, listed below.
+The [MIT licence](LICENSE) applies to original DIFCO software. The bundled datasets retain the terms of their respective sources, listed below.
 
 - **Horns Rev climate.** Hansen, Vasiljevic and Sørensen (2021), [Turbulence measurements from the Horns Rev mast](https://doi.org/10.11583/DTU.14381714). DIFCO includes derived 70 m directional sector statistics from 1999–2000 and their operating-state quadrature. The catalogue records [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original NetCDF global attribute records [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The project applies the non-commercial restriction to these derived climate inputs pending clarification from DTU.
 - **Horns Rev geometry.** Original array coordinates derive from the [DTU PyWake Horns Rev example](https://gitlab.windenergy.dtu.dk/TOPFARM/PyWake/-/blob/f1c125eaf8384b0fc9ffa7db1c3a0e0eee8f1e61/py_wake/examples/data/hornsrev1.py), translated into local east–north metres. The full-site polygon is the convex hull of the turbine centres. The 20-turbine toy lattice uses five columns and four sheared rows, bounded by their convex hull.
 - **LES observations.** The 67 wind-from directions and baseline farm efficiencies represent the Horns Rev LES of Porté-Agel, Wu and Chen (2013), [A numerical study of the effects of wind direction on turbine wakes and power losses in a large wind farm](https://doi.org/10.3390/en6105297). Values were extracted from the data associated with [Zong and Porté-Agel (2021)](https://doi.org/10.1016/j.renene.2021.02.059). The CSV supplies observations for calibration.
-- **Economics.** The economic defaults follow [Harrison-Atlas et al. (2024)](https://doi.org/10.1038/s41560-024-01516-8) in source-reported USD. Screening load costs depend on the assumed fatigue exponent, retirement horizon, and baseline DEL.
+- **Economics.** The economic defaults follow Harrison-Atlas et al. (2024) in source-reported USD. Variable-life LCOE uses the assumed fatigue exponent, design life and baseline DEL. [Economic data source](https://doi.org/10.1038/s41560-024-01516-8)
 
 ### Data sources for the Vestas V80 example
 

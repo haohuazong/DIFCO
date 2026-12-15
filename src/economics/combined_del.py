@@ -12,7 +12,7 @@ from .lcoe import capital_recovery_factor, harrison_lcoe
 from .types import EconomicResult
 
 
-def combined_del_screening_lcoe(energy_mwh: Tensor, cable_m: Tensor,
+def combined_del_variable_life_lcoe(energy_mwh: Tensor, cable_m: Tensor,
         combined_del_pa: Tensor, reference_del_pa: float,
         parameters: EconomicParameters, sn_slope: float = 10.) -> EconomicResult:
     """Screening only: common scalar reference, no inferred physical remaining life.
@@ -37,7 +37,7 @@ def combined_del_screening_lcoe(energy_mwh: Tensor, cable_m: Tensor,
         / capital_recovery_factor(parameters.real_discount_rate, nominal))
     annual_capital = base.total_capex_usd * charge.mean()
     annual_cost = annual_capital + base.operation_maintenance_usd_per_year
-    return replace(base, objective='screening_lifetime_lcoe',
+    return replace(base, objective='variable_life_lcoe',
         lcoe_usd_per_mwh=annual_cost / base.net_aep_mwh_per_year,
         annualised_capital_usd_per_year=annual_capital,
         annual_cost_usd_per_year=annual_cost,

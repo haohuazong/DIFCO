@@ -39,7 +39,7 @@ def test_device_selection(example, available, expected, monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("task", ["layout-only", "yaw-only", "co-design"])
-@pytest.mark.parametrize("objective", ["aep", "fixed-life-lcoe", "screening-lcoe"])
+@pytest.mark.parametrize("objective", ["aep", "fixed-life-lcoe", "variable-life-lcoe"])
 @pytest.mark.parametrize(
     "cable,load", [("off", "off"), ("100%", "off"), ("off", "100%"), ("100%", "100%")]
 )
@@ -225,7 +225,7 @@ def test_del_loads_edited_turbine_and_checkpoint(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("backend", ["gnn", "smooth-mst"])
 def test_cable_gradient(backend):
-    f = Farm(resolve("toy-aep", case="S2", cable_model=backend))
+    f = Farm(resolve("toy-aep", cable_cap="100%", cable_model=backend))
     xy = f.xy.detach().requires_grad_()
     vector = torch.linspace(-1.0, 1.0, xy.numel(), dtype=xy.dtype, device=xy.device).reshape_as(xy)
     directional = (torch.autograd.grad(f.cable_m(xy), xy)[0] * vector).sum()
@@ -255,16 +255,15 @@ def test_infeasible_fixed_layout(tmp_path, single_state):
         run(
             "toy-aep",
             wind=single_state,
-            case="S2",
             task="yaw-only",
             cable_cap="1",
             output=str(tmp_path),
         )
 
 
-def test_presets_and_override_precedence(tmp_path):
+def test_objective_and_cap_override_precedence(tmp_path):
     config = tmp_path / "settings.yaml"
-    config.write_text("case: S3\ncable_cap: 95%\nload_cap: 110%\n")
+    config.write_text("objective: aep\ncable_cap: 95%\nload_cap: 110%\n")
     settings = resolve("toy-aep", config, cable_cap="off")
     assert (settings["objective"],settings["cable_cap"],settings["load_cap"]) == ("aep","off","110%")
     from difco.farm import cap
@@ -275,7 +274,7 @@ def test_presets_and_override_precedence(tmp_path):
 
 def test_load_and_power_directional_derivatives():
     torch.set_num_threads(2)
-    farm = Farm(resolve("toy-aep", case="S3"))
+    farm = Farm(resolve("toy-aep", load_cap="100%", cable_cap="100%"))
     assert farm.load_model == "neural"
     xy = farm.xy.clone().requires_grad_()
     yaw = torch.linspace(-0.1, 0.1, len(xy), dtype=xy.dtype, device=xy.device).requires_grad_()
@@ -306,8 +305,22 @@ def test_selector_overrides_replace_earlier_custom_paths(tmp_path):
 
 def test_full_horns_rev_configuration():
     full = resolve("horns-rev")
+    assert full["objective"] == "variable-life-lcoe"
     assert (full["farm"], full["wind_rose"], full["updates"]) == ("horns_rev", "realistic_360", 400)
     reduced = resolve("horns-rev", quick=True, load_cap="100%", cable_cap="off", objective="aep")
     assert (reduced["wind_rose"], reduced["updates"]) == ("realistic_36", 2)
     assert (reduced["objective"], reduced["load_cap"], reduced["cable_cap"]) == ("aep", "100%", "off")
     assert resolve("horns-rev", quick=True, updates=5)["updates"] == 5
+
+
+def test_named_examples_and_baseline():
+    capped = resolve("horns-rev-capped")
+    assert (capped["objective"], capped["cable_cap"], capped["load_cap"]) == ("aep", "100%", "100%")
+    variable = resolve("horns-rev-lcoe")
+    assert (variable["objective"], variable["cable_cap"], variable["load_cap"]) == ("variable-life-lcoe", "off", "off")
+    assert resolve("single-prediction", updates=5)["updates"] == 0
+    baseline = resolve("horns-rev-lcoe", case="S0", updates=5)
+    assert (baseline["objective"], baseline["updates"]) == ("aep", 0)
+    for removed in ("S1", "S2", "S3", "S4", "S5"):
+        with pytest.raises(ValueError, match="Set objective"):
+            resolve("horns-rev", case=removed)

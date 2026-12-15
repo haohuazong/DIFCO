@@ -1,4 +1,4 @@
 # Full Section 6.3 climate and 80-turbine geometry.
 farm: horns_rev
 wind_rose: realistic_360
-case: S5
+objective: variable-life-lcoe

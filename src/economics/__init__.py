@@ -5,7 +5,7 @@ from .lcoe import (
     capital_recovery_factor,
     evaluate_economics,
     harrison_lcoe,
-    screening_lifetime_lcoe,
+    variable_life_lcoe,
     turbine_aep_mwh_per_year,
     validate_economic_parameters,
 )
@@ -18,7 +18,7 @@ __all__ = [
     "capital_recovery_factor",
     "evaluate_economics",
     "harrison_lcoe",
-    "screening_lifetime_lcoe",
+    "variable_life_lcoe",
     "turbine_aep_mwh_per_year",
     "validate_economic_parameters",
 ]

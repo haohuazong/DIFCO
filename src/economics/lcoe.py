@@ -1,4 +1,4 @@
-"""Differentiable Harrison and screening lifetime-aware LCOE models."""
+"""Differentiable fixed-life and variable-life LCOE models."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def validate_economic_parameters(parameters: EconomicParameters) -> None:
     if parameters.objective not in {
         "aep",
         "harrison_lcoe",
-        "screening_lifetime_lcoe",
+        "variable_life_lcoe",
     }:
         raise ValueError(f"Unknown economic objective: {parameters.objective}")
     positive = (
@@ -190,7 +190,7 @@ def harrison_lcoe(
     )
 
 
-def screening_lifetime_lcoe(
+def variable_life_lcoe(
     turbine_aep_mwh: Tensor,
     collection_cable_length_m: Tensor,
     flapwise_del_pa: Tensor,
@@ -201,7 +201,7 @@ def screening_lifetime_lcoe(
     *,
     sn_slope: float,
 ) -> EconomicResult:
-    """Evaluate a relative-load screening LCOE.
+    """Evaluate a load-dependent variable-life LCOE.
 
     This is not a certified remaining-life calculation.  It converts DEL
     ratios to a relative damage-rate index, shortens the capital-recovery
@@ -275,7 +275,7 @@ def screening_lifetime_lcoe(
     if bool((net_aep <= 0.0).detach()):
         raise ValueError("Net AEP must be positive.")
     return EconomicResult(
-        objective="screening_lifetime_lcoe",
+        objective="variable_life_lcoe",
         lcoe_usd_per_mwh=annual_cost / net_aep,
         gross_aep_mwh_per_year=gross_aep,
         net_aep_mwh_per_year=net_aep,
@@ -310,7 +310,7 @@ def evaluate_economics(
     turbine_aep = turbine_aep_mwh_per_year(wind_rose_result, wind_states)
     if parameters.objective == "harrison_lcoe":
         return harrison_lcoe(turbine_aep, collection_cable_length_m, parameters)
-    if parameters.objective != "screening_lifetime_lcoe":
+    if parameters.objective != "variable_life_lcoe":
         raise ValueError("evaluate_economics requires an LCOE objective.")
     if any(
         value is None
@@ -322,13 +322,13 @@ def evaluate_economics(
             sn_slope,
         )
     ):
-        raise ValueError("Screening lifetime LCOE requires both DEL channels and references.")
+        raise ValueError("Variable-life LCOE requires both DEL channels and references.")
     assert flapwise_del_pa is not None
     assert edgewise_del_pa is not None
     assert reference_flapwise_del_pa is not None
     assert reference_edgewise_del_pa is not None
     assert sn_slope is not None
-    return screening_lifetime_lcoe(
+    return variable_life_lcoe(
         turbine_aep,
         collection_cable_length_m,
         flapwise_del_pa,

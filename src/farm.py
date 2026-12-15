@@ -16,7 +16,7 @@ from .core.wind_climate import (
     load_weibull_sectors,
 )
 from .economics import EconomicParameters, harrison_lcoe
-from .economics.combined_del import combined_del_screening_lcoe
+from .economics.combined_del import combined_del_variable_life_lcoe
 from .loads.audit import state_rainflow_dels_pa
 from .loads.config import LoadConstraintParameters
 from .loads.model import FatigueLoadModel
@@ -90,7 +90,7 @@ class Farm:
         self.economics = EconomicParameters(**c["economics"])
         self.use_load = (
             cap(c["load_cap"], 1, 1) is not None
-            or c["objective"] == "screening-lcoe"
+            or c["objective"] == "variable-life-lcoe"
         )
         self.use_cable = (
             cap(c["cable_cap"], 1, 1) is not None
@@ -191,7 +191,7 @@ class Farm:
 def execute(c: dict, folder: Path) -> dict:
     if c["task"] not in ("co-design", "yaw-only", "layout-only"):
         raise ValueError("Unknown optimization task")
-    if c["objective"] not in ("aep", "fixed-life-lcoe", "screening-lcoe"):
+    if c["objective"] not in ("aep", "fixed-life-lcoe", "variable-life-lcoe"):
         raise ValueError("Unknown objective")
     for name in (
         "spacing_d",
@@ -241,7 +241,7 @@ def execute(c: dict, folder: Path) -> dict:
         elif c["objective"] == "fixed-life-lcoe":
             objective = harrison_lcoe(energy, cable, farm.economics).lcoe_usd_per_mwh
         else:
-            objective = combined_del_screening_lcoe(
+            objective = combined_del_variable_life_lcoe(
                 energy, cable, del_pa, reference, farm.economics
             ).lcoe_usd_per_mwh
         spacing = c["spacing_d"] * farm.wake.physical.rotor_diameter_m
@@ -262,7 +262,7 @@ def execute(c: dict, folder: Path) -> dict:
             raise ValueError("Baseline objective must have a finite nonzero magnitude")
     multiplier = torch.zeros_like(violations)
     penalty = c["penalty"]
-    budget = 0 if c["case"] == "S0" else c["updates"]
+    budget = c["updates"]
     optimizer = None
     if budget:
         optimizer = torch.optim.Adam(

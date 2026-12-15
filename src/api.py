@@ -31,14 +31,6 @@ RESULT_FOLDERS = {
     "horns-rev-lcoe": "05_horns_rev_lcoe_variable",
     "horns-rev": "horns-rev",
 }
-CASES = {
-    "S0": ("aep", "off", "off"),
-    "S1": ("aep", "off", "off"),
-    "S2": ("aep", "100%", "off"),
-    "S3": ("aep", "100%", "100%"),
-    "S4": ("fixed-life-lcoe", "off", "off"),
-    "S5": ("screening-lcoe", "off", "off"),
-}
 
 
 def _default_results_root() -> Path:
@@ -61,7 +53,7 @@ def resolve(
     quick: bool = False,
     **overrides: object,
 ) -> dict:
-    """Merge shipped defaults, case preset, YAML settings, then explicit overrides."""
+    """Merge shared defaults, example settings, custom YAML, then explicit overrides."""
     if example not in MODULES:
         raise ValueError(f"Choose an example from {list(MODULES)}")
     is_farm = MODULES[example] == "farm"
@@ -98,10 +90,9 @@ def resolve(
                     raise ValueError(f"Choose wind_rose from {ROSES}")
                 settings.update(wind=WIND_ROSE_FILES[rose], wind_format="states")
             if "case" in mapping:
-                case = mapping["case"]
-                if case not in CASES:
-                    raise ValueError(f"Unknown preset {case}")
-                settings.update(zip(("objective", "cable_cap", "load_cap"), CASES[case]))
+                if mapping["case"] != "S0":
+                    raise ValueError("Set objective, cable_cap and load_cap explicitly, or use S0 for baseline evaluation.")
+                settings.update(case="S0", objective="aep", cable_cap="off", load_cap="off")
         unknown = mapping.keys() - settings.keys()
         if unknown:
             raise ValueError(f"Unknown {example} options: {sorted(unknown)}")
@@ -115,7 +106,7 @@ def resolve(
             raise ValueError("audit must be true or false")
         choices = {
             "task": ("layout-only", "yaw-only", "co-design"),
-            "objective": ("aep", "fixed-life-lcoe", "screening-lcoe"),
+            "objective": ("aep", "fixed-life-lcoe", "variable-life-lcoe"),
             "wind_format": ("weibull", "states"),
             "inflow": ("power-law", "uniform"),
             "cable_model": ("gnn", "smooth-mst"),
@@ -133,6 +124,8 @@ def resolve(
             raise ValueError(f"{name} must be a positive integer")
     if settings.get("updates", 0) < 0:
         raise ValueError("updates must be nonnegative")
+    if example == "single-prediction" or settings.get("case") == "S0":
+        settings["updates"] = 0
     if settings["device"] == "auto":
         settings["device"] = "cuda" if torch.cuda.is_available() else "cpu"
     if settings["output"] is None:

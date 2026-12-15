@@ -40,7 +40,7 @@ def test_default_skips_final_checks_even_with_caps(tmp_path, monkeypatch):
 
     for name in ("compute_mst", "state_rainflow_dels_pa", "Farm.audit"):
         monkeypatch.setattr("difco.farm." + name, unexpected)
-    folder = run("toy-aep", case="S3", wind=wind, updates=1, output=tmp_path)
+    folder = run("toy-aep", cable_cap="100%", load_cap="100%", wind=wind, updates=1, output=tmp_path)
     summary = json.loads((folder / "summary.json").read_text())
     assert summary["exact_mst_m"] is None and summary["estimated_cable_m"] > 0
     assert not (folder / "audit.json").exists()

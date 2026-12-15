@@ -2,8 +2,9 @@
 farm: toy_4x5
 wind_rose: uniform_36
 turbine: "@reference_turbines/vestas_v80.yaml"
-# case presets can be overridden field by field.
-case: S1
+objective: aep
+cable_cap: "off"
+load_cap: "off"
 task: co-design
 inflow: power-law
 shear: 0.14
