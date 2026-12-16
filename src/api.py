@@ -115,6 +115,9 @@ def resolve(
         for field, allowed in choices.items():
             if settings[field] not in allowed:
                 raise ValueError(f"{field} must be one of {allowed}")
+    count = settings["convection_iterations"]
+    if count is not None and (type(count) is not int or count < 0):
+        raise ValueError("convection_iterations must be null or a non-negative integer")
     if not isinstance(settings.get("updates", 0), int):
         raise ValueError("updates must be an integer")
     for name in ("threads", "batch_size", "penalty_interval"):

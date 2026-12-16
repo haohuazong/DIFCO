@@ -58,6 +58,29 @@ To repeat the single prediction with the coefficients fitted in Example 2, run t
 difco run single-prediction --coefficients results/02_wake_parameter_tuning/coefficients.json
 ```
 
+### Convection velocity
+
+Run `difco run single-prediction --set convection_iterations=null` to
+use Eq. (29). The same option works for calibration and co-design.
+The default of two inner updates reproduces the original calculations.
+Use `--set convection_iterations=100` for a long fixed iteration and
+check convergence before treating it as a reference.
+
+For fixed source wakes, the Gaussian moments $\mathcal M_1$ and
+$\mathcal M_2$ in Eq. (27) remain constant during the inner solve.
+At convergence both velocities in Eq. (28) equal $U_c$. Multiplying
+by $U_c$ gives $U_c^2-U_\infty U_c+\mathcal M_2/\mathcal M_1=0$.
+The larger root approaches the ambient speed as the wakes vanish.
+
+$$
+U_c=\frac{U_\infty+\sqrt{U_\infty^2-4\mathcal M_2/\mathcal M_1}}{2}
+\tag{29}
+$$
+
+The analytical solver returns the ambient speed for an empty wake
+and rejects a negative discriminant beyond roundoff. Gradients require
+a strictly positive discriminant. The outer wake updates are unchanged.
+
 ### Configure and run a case
 
 Use `--config FILE.yaml` to load a configuration and `--set KEY=VALUE` to change one setting. The [farm configuration](configs/farm_defaults.yaml) lists the solver options and [economic parameters](src/economics/config.py). This command shows the settings for variable-life LCOE with 360 wind directions and the smooth MST cable model.

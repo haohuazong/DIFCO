@@ -9,7 +9,7 @@ import torch
 from .cable.config import CableConstraintParameters
 from .cable.objective import build_cable_objective
 from .cable.exact import compute_mst
-from .core.config import PhysicalParameters
+from .core.config import NumericalParameters, PhysicalParameters
 from .core.wind_climate import (
     expand_weibull_sectors,
     load_tabulated_power_curve,
@@ -86,7 +86,8 @@ class Farm:
             thrust_curve_yaml=str(turbine),
             **coefficients(c),
         )
-        self.wake = DifferentiableFarmModel(physics)
+        numerical = NumericalParameters(smooth_convection_iterations=c["convection_iterations"])
+        self.wake = DifferentiableFarmModel(physics, numerical)
         self.economics = EconomicParameters(**c["economics"])
         self.use_load = (
             cap(c["load_cap"], 1, 1) is not None

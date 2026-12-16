@@ -61,10 +61,9 @@ class DifferentiableFarmModel:
 
     This model retains the supplied analytical wake relations while replacing
     sorting, hard source selection, variable grids, and early exits with fixed
-    tensor operations. Its secondary steering, source inflow, and global
-    convection fields use prescribed unrolled iteration counts. Global
-    convection follows the MATLAB Novel weighting but evaluates Gaussian-plane
-    integrals analytically, so location and yaw derivatives remain available.
+    tensor operations. Secondary steering and source inflow use fixed outer
+    sweeps. Within each sweep, global convection uses analytical Gaussian
+    moments with either the closed-form root or a fixed number of updates.
     It must be compared with ReferenceFarmPowerModel once MATLAB golden data
     are available.
     """

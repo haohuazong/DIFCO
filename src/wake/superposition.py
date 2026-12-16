@@ -115,18 +115,19 @@ def gaussian_mixture_convection_speed_mps(
     source_convection_speed_mps: Tensor,
     ambient_speed_mps: Tensor,
     *,
-    iterations: int,
+    iterations: int | None,
     minimum_radicand: float,
     source_dimension: int = 0,
 ) -> Tensor:
-    """Return one fixed-point global convection speed per receiver.
+    """Return the global convection speed in m/s for each receiver.
 
     The inputs have shape ``[source, receiver]`` and define the smooth
     Gaussian mixture
 
     ``F_j(y, z) = sum_i A_ij G_ij(y, z)``,
 
-    where ``A_ij = gate_ij * Uc_ij * deficit_ij``.  Starting from
+    where ``A_ij = gate_ij * Uc_ij * deficit_ij``.  With iterations=None, solve
+    the fixed point analytically. For a finite count, starting from
     ``max_i(Uc_ij)``, this evaluates the MATLAB Novel-method update a fixed
     number of times:
 
@@ -138,7 +139,7 @@ def gaussian_mixture_convection_speed_mps(
     the initial maximum-convection estimate.
     """
 
-    if iterations < 0:
+    if iterations is not None and iterations < 0:
         raise ValueError("iterations must be non-negative.")
     expected_shape = convection_weighted_amplitude_m2ps2.shape
     if (
@@ -196,6 +197,36 @@ def gaussian_mixture_convection_speed_mps(
     second_integral = (
         amplitude_i * amplitude_k * gaussian_product_integral
     ).sum(dim=(-3, -2))
+
+    return _convection_from_moments(
+        first_integral, second_integral, source_convection_speed_mps,
+        ambient_speed_mps, minimum, iterations,
+    )
+
+
+def _convection_from_moments(
+    first_integral: Tensor,
+    second_integral: Tensor,
+    source_convection_speed_mps: Tensor,
+    ambient_speed_mps: Tensor,
+    minimum: Tensor,
+    iterations: int | None,
+) -> Tensor:
+    """Solve at fixed Gaussian moments, independently of the outer farm sweeps."""
+    if iterations is None:
+        active = first_integral > minimum
+        ratio = torch.where(active, second_integral / first_integral.clamp_min(minimum), 0.0)
+        speed_sq = ambient_speed_mps.square()
+        discriminant = speed_sq - 4.0 * ratio
+        # Allow cancellation at the double root, never project invalid wakes onto it.
+        tolerance = 16.0 * torch.finfo(discriminant.dtype).eps * speed_sq
+        if discriminant.requires_grad:
+            if bool((discriminant <= 0).any()):
+                raise ValueError("Convection gradients require a positive discriminant.")
+        elif bool((discriminant < -tolerance).any()):
+            raise ValueError("No real convection speed: 4 M2/M1 exceeds ambient speed squared.")
+        convection = 0.5 * (ambient_speed_mps + discriminant.clamp_min(0.0).sqrt())
+        return torch.where(active, convection, ambient_speed_mps)
 
     convection = source_convection_speed_mps.max(dim=-2).values
     for _ in range(iterations):

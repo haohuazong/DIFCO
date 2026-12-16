@@ -81,7 +81,8 @@ class NumericalParameters:
     reference_secondary_steering_iterations: int = 20
     reference_convection_iterations: int = 10
     smooth_fixed_point_iterations: int = 12
-    smooth_convection_iterations: int = 2
+    # None solves the inner convection quadratic. An integer replays fixed updates.
+    smooth_convection_iterations: int | None = 2
     smooth_deflection_integration_points: int = 24
     smooth_upstream_temperature_diameters: float = 0.10
     smooth_crosswind_temperature_diameters: float = 0.10

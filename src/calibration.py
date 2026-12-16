@@ -118,6 +118,9 @@ def execute(config: dict, folder: Path) -> dict:
         np.array([float(r["efficiency"]) for r in rows]),
     )
     evaluator = LesEvaluator(data, asset(config["turbine"]), config["batch_size"])
+    evaluator.numerical = NumericalParameters(
+        smooth_convection_iterations=config["convection_iterations"]
+    )
     defaults = evaluator.defaults
     candidates = tuple(
         n

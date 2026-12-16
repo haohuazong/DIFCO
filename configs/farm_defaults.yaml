@@ -1,6 +1,7 @@
 # Shared solver options for all farm examples.
 farm: toy_4x5
 wind_rose: uniform_36
+convection_iterations: 2  # Set to null for the analytical root of Eq. (29).
 turbine: "@reference_turbines/vestas_v80.yaml"
 objective: aep
 cable_cap: "off"
